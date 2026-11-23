@@ -3008,6 +3008,15 @@ const SA_REPORT_COLUMNS = [
   ['status', 'Status'], ['technician', 'Technician Assigned'], ['dateResolved', 'Date Resolved'],
 ];
 
+const SA_COUNTER_TERMINALS = {
+  "DEPARTMENT STORE": {"10A":"901","10D":"902","12A":"903","12B":"910","12C":"915","12D":"904","15A":"905","15B":"912","15C":"916","15D":"906","16A":"907","16C":"917","16D":"908","17A":"909","18A":"911","19A":"913","20D":"802","23A":"803","23B":"815","23D":"804","25A":"805","25B":"814","25C":"816","25D":"806","26A":"807","26D":"808","27A":"809","27D":"810","28A":"811","28D":"812","29A":"813","32A":"703","32C":"715","32D":"704","33A":"705","33B":"716","33D":"706","35A":"707","35D":"708","36A":"709","38A":"711","38C":"717","38D":"712","39A":"713","39B":"710","39C":"718","39D":"714","42A":"601","42C":"614","42D":"602","43A":"603","43D":"604","46A":"611","46C":"615","46D":"613","48A":"801","48D":"616","49A":"609","49B":"914","49C":"617","49D":"610"},
+  "SUPERMARKET": {"1A":"051","2A":"052","2B":"053","3A":"054","3B":"055","4A":"056","4B":"057","5A":"058","5B":"059","6A":"060","6B":"061","7A":"062","7B":"063","8A":"064","8B":"065","9A":"066","9B":"067","10A":"068","10B":"069","11A":"070","11B":"071","12A":"072","12B":"073","13A":"074","13B":"075","14A":"076","14B":"077","15A":"078","15B":"079","16A":"080","16B":"081","17A":"082","17B":"083","WINE":"084","FC-A":"085","FC-B":"086","FC-C":"087"},
+};
+function lookupSaTerminal(section, counter) {
+  const map = SA_COUNTER_TERMINALS[section] || {};
+  return map[String(counter || '').trim().toUpperCase()] || '';
+}
+
 function SaReportFormModal({ record, departmentOptions, onClose, onSave }) {
   const [form, setForm] = useState(() => record ? { ...record } : {
     date: new Date().toISOString().slice(0, 10), supermarket: departmentOptions[0],
@@ -3016,6 +3025,21 @@ function SaReportFormModal({ record, departmentOptions, onClose, onSave }) {
     status: 'Pending', technician: TECHNICIANS[0], dateResolved: '',
   });
   function update(k, v) { setForm(f => ({ ...f, [k]: v })); }
+  // Auto-fill terminal # based on the selected section + counter
+  function updateCounter(v) {
+    setForm(f => {
+      const t = lookupSaTerminal(f.supermarket, v);
+      return { ...f, counter: v, terminal: t || f.terminal };
+    });
+  }
+  function updateSection(v) {
+    setForm(f => {
+      const t = lookupSaTerminal(v, f.counter);
+      return { ...f, supermarket: v, terminal: t || f.terminal };
+    });
+  }
+  const counterOptions = Object.keys(SA_COUNTER_TERMINALS[form.supermarket] || {});
+  const terminalAuto = !!lookupSaTerminal(form.supermarket, form.counter);
   function submit(e) {
     e.preventDefault();
     if (!form.counter.trim() || !form.terminal.trim() || !form.problemDescription.trim() || !form.date) return;
@@ -3027,12 +3051,12 @@ function SaReportFormModal({ record, departmentOptions, onClose, onSave }) {
         <div className="form-section-label">Identification</div>
         <Field label="Date" required><input type="date" className="input" style={{ width: '100%' }} value={form.date} onChange={e => update('date', e.target.value)} required /></Field>
         <Field label="Supermarket" required>
-          <select className="select" style={{ width: '100%' }} value={form.supermarket} onChange={e => update('supermarket', e.target.value)}>
+          <select className="select" style={{ width: '100%' }} value={form.supermarket} onChange={e => updateSection(e.target.value)}>
             {departmentOptions.map(d => <option key={d} value={d}>{d}</option>)}
           </select>
         </Field>
-        <Field label="Counter" required><input className="input" style={{ width: '100%' }} value={form.counter} onChange={e => update('counter', e.target.value)} placeholder="e.g. Counter 1" required /></Field>
-        <Field label="Terminal" required><input className="input" style={{ width: '100%' }} value={form.terminal} onChange={e => update('terminal', e.target.value)} placeholder="e.g. POS-01" required /></Field>
+        <Field label="Counter" required><input className="input" list="sa-counter-list" style={{ width: '100%' }} value={form.counter} onChange={e => updateCounter(e.target.value)} placeholder="e.g. 16A" autoComplete="off" required /><datalist id="sa-counter-list">{counterOptions.map(c => <option key={c} value={c} />)}</datalist></Field>
+        <Field label="Terminal #" required><input className="input mono" style={{ width: '100%' }} value={form.terminal} onChange={e => update('terminal', e.target.value)} placeholder="Auto-fill from counter" required />{terminalAuto && <div style={{ fontSize: 11, color: 'var(--accent-2-dark)', marginTop: 4 }}>Auto-filled from counter {form.counter.trim().toUpperCase()}</div>}</Field>
         <Field label="Issue Type" required>
           <select className="select" style={{ width: '100%' }} value={form.issueType} onChange={e => update('issueType', e.target.value)}>
             {SA_ISSUE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
