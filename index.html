@@ -3038,7 +3038,6 @@ function SaReportFormModal({ record, departmentOptions, onClose, onSave }) {
       return { ...f, supermarket: v, terminal: t || f.terminal };
     });
   }
-  const counterOptions = Object.keys(SA_COUNTER_TERMINALS[form.supermarket] || {});
   const terminalAuto = !!lookupSaTerminal(form.supermarket, form.counter);
   function submit(e) {
     e.preventDefault();
@@ -3055,7 +3054,7 @@ function SaReportFormModal({ record, departmentOptions, onClose, onSave }) {
             {departmentOptions.map(d => <option key={d} value={d}>{d}</option>)}
           </select>
         </Field>
-        <Field label="Counter" required><input className="input" list="sa-counter-list" style={{ width: '100%' }} value={form.counter} onChange={e => updateCounter(e.target.value)} placeholder="e.g. 16A" autoComplete="off" required /><datalist id="sa-counter-list">{counterOptions.map(c => <option key={c} value={c} />)}</datalist></Field>
+        <Field label="Counter" required><input className="input" style={{ width: '100%' }} value={form.counter} onChange={e => updateCounter(e.target.value)} placeholder="e.g. 16A" autoComplete="off" required /></Field>
         <Field label="Terminal #" required><input className="input mono" style={{ width: '100%' }} value={form.terminal} onChange={e => update('terminal', e.target.value)} placeholder="Auto-fill from counter" required />{terminalAuto && <div style={{ fontSize: 11, color: 'var(--accent-2-dark)', marginTop: 4 }}>Auto-filled from counter {form.counter.trim().toUpperCase()}</div>}</Field>
         <Field label="Issue Type" required>
           <select className="select" style={{ width: '100%' }} value={form.issueType} onChange={e => update('issueType', e.target.value)}>
