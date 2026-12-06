@@ -593,6 +593,17 @@ function Icon({ name, size = 18, className = '' }) {
 const DEPARTMENTS = ["DSRS","RFID","FOREX","DSCS","SPCS","COUNTERING","DS WAREHOUSE","DSO","FCCON","REVENUE","DSCON","GA","PAYROLL","PAYABLES","ADMIN","CREDIT","AUDIT","ICT","DEO","HRD","SCO","CLINIC","BILLING","TREASURY A","TREASURY B","SP WAREHOUSE","PRICING","SP OFFICE","PRODUCE","SP SELLING AREA","SP RECEIVING","VISUAL","ISS"];
 const PC_DEPARTMENTS = [...DEPARTMENTS]; // ISS is already part of DEPARTMENTS
 const SELLING_AREAS = ["DEPARTMENT STORE","SUPERMARKET"];
+/* NTT section rule: a terminal / counter name with SP, FC-A, FC-B, FC-C or WINE belongs to SUPERMARKET;
+   a name with DS belongs to DEPARTMENT STORE. Returns '' when no rule matches. */
+function nttSectionFromName(...names) {
+  for (const raw of names) {
+    const n = String(raw || '').toUpperCase().trim();
+    if (!n) continue;
+    if (/(?:^|[^A-Z0-9])SP(?![A-Z])/.test(n) || /(?:^|[^A-Z])FC[\s_-]?[ABC](?![A-Z])/.test(n) || /(?:^|[^A-Z])WINE/.test(n)) return 'SUPERMARKET';
+    if (/(?:^|[^A-Z0-9])DS(?![A-Z])/.test(n)) return 'DEPARTMENT STORE';
+  }
+  return '';
+}
 const TECHNICIANS = ["CE76","CE77","CE78","CE79"];
 const REPORT_STATUSES = ["Pending","In Progress","Completed","Replaced","Cancelled"];
 const PC_STATUSES = ["Active","Under Repair","Inactive","Decommissioned"];
@@ -3310,7 +3321,13 @@ function GhlReportFormModal({ record, terminals, onClose, onSave }) {
 
 function TerminalFormModal({ record, defaultSection, onClose, onSave }) {
   const [form, setForm] = useState(() => record ? { ...record, section: record.section || defaultSection || SELLING_AREAS[0] } : { ctr: '', terminal: '', serialNumber: '', section: defaultSection || SELLING_AREAS[0] });
-  function update(k, v) { setForm(f => ({ ...f, [k]: v })); }
+  function update(k, v) {
+    setForm(f => {
+      const nf = { ...f, [k]: v };
+      if (k === 'terminal' || k === 'ctr') { const sec = nttSectionFromName(nf.terminal, nf.ctr); if (sec) nf.section = sec; }
+      return nf;
+    });
+  }
   function submit(e) {
     e.preventDefault();
     if (!form.ctr.trim() || !form.terminal.trim()) return;
@@ -3351,6 +3368,8 @@ function TerminalsList({ data, setData, addToast, onBack, reports = [] }) {
   // Older terminal records have no section. Their section is worked out from the NTT reports that
   // use the same counter / serial number; nothing is changed in the database until a record is saved.
   const withSection = useMemo(() => data.map(r => {
+    const byName = nttSectionFromName(r.terminal, r.ctr);
+    if (byName) return { ...r, section: byName };
     if (r.section) return r;
     const hit = reports.find(x => x.section && ((r.ctr && x.counter === r.ctr) || (r.serialNumber && x.sn === r.serialNumber)));
     return hit ? { ...r, section: hit.section, __inferred: true } : { ...r, section: '' };
@@ -3554,16 +3573,22 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
   const canEdit = true; // single "ISS Admin" role today; flip per-user here if roles are added
   const editable = editMode && canEdit;
 
+  // Section of a report = rule from its terminal/counter name (SP / FC-A..C / WINE -> Supermarket, DS -> Department Store),
+  // otherwise the section already saved on the record.
+  const sectionOf = (r) => {
+    const t = terminals.find(x => (x.ctr && x.ctr === r.counter) || (x.serialNumber && x.serialNumber === r.sn));
+    return nttSectionFromName(t && t.terminal, r.counter, t && t.ctr) || r.section;
+  };
   const filtered = useMemo(() => {
     let rows = data.filter(r => {
       const q = query.trim().toLowerCase();
       const matchesQuery = !q || [r.section, r.counter, r.type, r.sn, r.requestNumber, r.status].join(' ').toLowerCase().includes(q);
-      const matchesSection = r.section === activeSection;
+      const matchesSection = sectionOf(r) === activeSection;
       const matchesStatus = statusFilter === 'All' || r.status === statusFilter;
       return matchesQuery && matchesSection && matchesStatus;
     });
     return rows;
-  }, [data, query, activeSection, statusFilter]);
+  }, [data, terminals, query, activeSection, statusFilter]);
 
   // Only the selected section + selected month are shown. Everything else stays saved untouched.
   // Rows sharing the exact same "Date Reported" are kept together and numbered 1, 2, 3... downward.
@@ -3598,8 +3623,8 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
     return opts;
   }, [data, monthKey]);
   const sectionCounts = useMemo(() => {
-    const c = {}; SELLING_AREAS.forEach(a => { c[a] = data.filter(r => r.section === a).length; }); return c;
-  }, [data]);
+    const c = {}; SELLING_AREAS.forEach(a => { c[a] = data.filter(r => sectionOf(r) === a).length; }); return c;
+  }, [data, terminals]);
   const GHL_COLS = GHL_COLUMNS.filter(([k]) => k !== 'section'); // section is implied by the active tab
   const sectionLabel = activeSection === 'SUPERMARKET' ? 'Supermarket' : 'Department Store';
 
@@ -3628,7 +3653,16 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
       const match = terminals.find(t => t.ctr === value && t.section === activeSection) || terminals.find(t => t.ctr === value && !t.section);
       if (match) patch.sn = match.serialNumber;
     }
+    // Counter / SN decide the section automatically (SP, FC-A..C, WINE = Supermarket; DS = Department Store).
+    let movedTo = '';
+    if (key === 'counter' || key === 'sn') {
+      const merged = { ...current, ...patch };
+      const t = terminals.find(x => (x.ctr && x.ctr === merged.counter) || (x.serialNumber && x.serialNumber === merged.sn));
+      const sec = nttSectionFromName(t && t.terminal, merged.counter, t && t.ctr);
+      if (sec && sec !== current.section) { patch.section = sec; if (sec !== activeSection) movedTo = sec; }
+    }
     setData(prev => prev.map(r => r.id === id ? { ...r, ...patch } : r));
+    if (movedTo) addToast('Moved to ' + (movedTo === 'SUPERMARKET' ? 'Supermarket' : 'Department Store'), 'success');
   }
 
   // Excel-style row: a blank record in the active month, then edit its cells directly.
