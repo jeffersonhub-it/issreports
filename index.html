@@ -154,6 +154,11 @@
   .card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow);transition:box-shadow .15s,border-color .15s;}
   .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:22px;}
   .kpi-card{padding:18px 20px;display:flex;flex-direction:column;gap:10px;}
+  .term-totals{display:grid;grid-template-columns:repeat(2,1fr);gap:16px;margin-bottom:18px;}
+  .term-total{padding:16px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px;border-left:4px solid var(--accent);}
+  .term-total.alt{border-left-color:#0D9488;}
+  .term-total .kpi-label{text-transform:uppercase;letter-spacing:.04em;font-weight:700;}
+  @media (max-width:560px){.term-totals{grid-template-columns:1fr;}}
   .kpi-card:hover{box-shadow:var(--shadow-md);border-color:#D7DEE8;}
   .kpi-top{display:flex;align-items:center;justify-content:space-between;}
   .kpi-icon{width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none;}
@@ -246,6 +251,17 @@
   table.rtable-fixed td>div{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   table.rtable-fixed{min-width:0;}
   table.rtable-fixed tbody td{height:46px;vertical-align:middle;}
+  /* NTT Reports: Excel-style inline editing */
+  .edit-toggle{display:inline-flex;align-items:center;gap:8px;}
+  .edit-toggle.on{background:var(--accent);color:#fff;border-color:var(--accent);}
+  .edit-badge{font-size:11.5px;font-weight:600;color:var(--accent);background:var(--accent-soft);padding:4px 10px;border-radius:999px;white-space:nowrap;}
+  .readonly-badge{font-size:11.5px;font-weight:600;color:var(--text-muted);padding:4px 10px;white-space:nowrap;}
+  table.sheet-edit tbody td.xl-cell{cursor:cell;position:relative;}
+  table.sheet-edit tbody td.xl-cell:hover{box-shadow:inset 0 0 0 1px var(--accent);background:var(--accent-soft);}
+  table.sheet-edit tbody td.xl-cell.editing{padding:0;box-shadow:inset 0 0 0 2px var(--accent);background:#fff;}
+  td.xl-cell.editing input,td.xl-cell.editing select{width:100%;height:100%;min-height:44px;border:0;outline:0;background:transparent;padding:0 10px;font:inherit;color:inherit;box-sizing:border-box;}
+  tr.xl-add-row td{text-align:center;color:var(--accent);font-weight:600;cursor:pointer;background:transparent;}
+  tr.xl-add-row td:hover{background:var(--accent-soft);}
 
   /* ---------- inventory location tabs ---------- */
   .loc-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;}
@@ -838,7 +854,7 @@ function buildBackupSections(collections) {
     { title: 'NTT Terminal Registry', columns: [['ctr','CTR'],['terminal','Terminal'],['serialNumber','Serial Number']], rows: collections.ghlTerminals },
     { title: 'Back Office — Device & Specifications', columns: [
         ['department','Department'],['deviceType','Device Type'],['pcName','PC Name'],['user','User'],['ipAddress','IP Address'],['macAddress','MAC Address'],
-        ['windowsVersion','Windows Version'],['windowsBuild','Windows Build/Update'],['motherboardModel','Motherboard Model'],['motherboardSN','Motherboard SN'],
+        ['windowsVersion','Windows Version'],['windowsBuild','Windows Build/Update'],['motherboardModel','Motherboard Model'],['motherboardSN','Motherboard Serial Number (MOBO SN)'],
         ['ramModel','RAM Model'],['ramSN','RAM SN'],['storageModel','Storage Model'],['storageType','Storage Type'],
         ['printerModel','Printer Model'],['printer','Printer SN'],['monitorModel','Monitor Model'],['monitor','Monitor SN'],
         ['scannerModel','Scanner Model'],['scannerSN','Scanner SN'],['processor','Processor'],['gpu','GPU'],['projector','Projector'],['status','Status'],
@@ -2615,7 +2631,7 @@ function PcFormModal({ record, onClose, onSave }) {
 
         <div className="form-section-label">Hardware</div>
         <Field label="Motherboard Model"><input className="input" style={{ width: '100%' }} value={form.motherboardModel} onChange={e => update('motherboardModel', e.target.value)} /></Field>
-        <Field label="Motherboard SN"><input className="input mono" style={{ width: '100%' }} value={form.motherboardSN} onChange={e => update('motherboardSN', e.target.value)} /></Field>
+        <Field label="Motherboard Serial Number (MOBO SN)"><input className="input mono" style={{ width: '100%' }} value={form.motherboardSN} onChange={e => update('motherboardSN', e.target.value)} /></Field>
         <Field label="Processor"><input className="input" style={{ width: '100%' }} value={form.processor} onChange={e => update('processor', e.target.value)} /></Field>
         <Field label="GPU"><input className="input" style={{ width: '100%' }} value={form.gpu} onChange={e => update('gpu', e.target.value)} /></Field>
         <Field label="RAM Model"><input className="input" style={{ width: '100%' }} value={form.ramModel} onChange={e => update('ramModel', e.target.value)} placeholder="e.g. Kingston 8GB DDR4 2666MHz" /></Field>
@@ -2660,7 +2676,7 @@ function PcMonitoringPage({ data, setData, addToast, query, setQuery }) {
   const filtered = useMemo(() => {
     let rows = data.filter(r => {
       const q = query.trim().toLowerCase();
-      const matches = !q || r.pcName.toLowerCase().includes(q) || r.ipAddress.toLowerCase().includes(q) || r.department.toLowerCase().includes(q) || r.macAddress.toLowerCase().includes(q) || (r.user || '').toLowerCase().includes(q);
+      const matches = !q || r.pcName.toLowerCase().includes(q) || r.ipAddress.toLowerCase().includes(q) || r.department.toLowerCase().includes(q) || r.macAddress.toLowerCase().includes(q) || (r.user || '').toLowerCase().includes(q) || (r.motherboardModel || '').toLowerCase().includes(q) || (r.motherboardSN || '').toLowerCase().includes(q);
       const md = deptFilter === 'All' || r.department === deptFilter;
       const mdt = deviceTypeFilter === 'All' || r.deviceType === deviceTypeFilter;
       const ms = statusFilter === 'All' || r.status === statusFilter;
@@ -2722,8 +2738,8 @@ function PcMonitoringPage({ data, setData, addToast, query, setQuery }) {
       </div>
       <div className="card table-card">
         <div className="table-wrap">
-          <table className="rtable rtable-fixed" style={{ minWidth: 2400 }}>
-            <colgroup><col style={{ width: 140 }} /><col style={{ width: 110 }} /><col style={{ width: 150 }} /><col style={{ width: 120 }} /><col style={{ width: 120 }} /><col style={{ width: 150 }} /><col style={{ width: 150 }} /><col style={{ width: 170 }} /><col style={{ width: 140 }} /><col style={{ width: 140 }} /><col style={{ width: 140 }} /><col style={{ width: 140 }} /><col style={{ width: 130 }} /><col style={{ width: 150 }} /><col style={{ width: 130 }} /><col style={{ width: 120 }} /><col style={{ width: 110 }} /><col style={{ width: 90 }} /></colgroup>
+          <table className="rtable rtable-fixed" style={{ minWidth: 2610 }}>
+            <colgroup><col style={{ width: 140 }} /><col style={{ width: 110 }} /><col style={{ width: 150 }} /><col style={{ width: 120 }} /><col style={{ width: 120 }} /><col style={{ width: 150 }} /><col style={{ width: 150 }} /><col style={{ width: 190 }} /><col style={{ width: 190 }} /><col style={{ width: 140 }} /><col style={{ width: 140 }} /><col style={{ width: 140 }} /><col style={{ width: 140 }} /><col style={{ width: 130 }} /><col style={{ width: 150 }} /><col style={{ width: 130 }} /><col style={{ width: 120 }} /><col style={{ width: 110 }} /><col style={{ width: 90 }} /></colgroup>
             <thead>
               <tr>
                 <SortableTh label="Department" sortKey="department" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
@@ -2733,7 +2749,8 @@ function PcMonitoringPage({ data, setData, addToast, query, setQuery }) {
                 <SortableTh label="IP Address" sortKey="ipAddress" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
                 <th>MAC Address</th>
                 <th>Windows Version</th>
-                <th>Motherboard</th>
+                <th>Motherboard Model</th>
+                <th>Motherboard Serial Number (MOBO SN)</th>
                 <th>RAM</th>
                 <th>Storage</th>
                 <th>Printer</th>
@@ -2747,7 +2764,7 @@ function PcMonitoringPage({ data, setData, addToast, query, setQuery }) {
               </tr>
             </thead>
             <tbody>
-              {pageRows.length === 0 && <tr><td colSpan="17" className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>No PCs match your search or filters.</div></td></tr>}
+              {pageRows.length === 0 && <tr><td colSpan="19" className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>No PCs match your search or filters.</div></td></tr>}
               {pageRows.map(r => (
                 <tr key={r.id}>
                   <td data-label="Department">{r.department}</td>
@@ -2760,10 +2777,8 @@ function PcMonitoringPage({ data, setData, addToast, query, setQuery }) {
                     <div>{r.windowsVersion}</div>
                     {r.windowsBuild && <div className="cell-sub">{r.windowsBuild}</div>}
                   </td>
-                  <td data-label="Motherboard">
-                    <div>{r.motherboardModel}</div>
-                    <div className="cell-sub mono">{r.motherboardSN}</div>
-                  </td>
+                  <td data-label="Motherboard Model">{r.motherboardModel || '-'}</td>
+                  <td className="mono truncate-sm" title={r.motherboardSN} data-label="Motherboard Serial Number (MOBO SN)">{r.motherboardSN || '-'}</td>
                   <td data-label="RAM">
                     <div>{r.ramModel}</div>
                     <div className="cell-sub mono">{r.ramSN}</div>
@@ -3293,8 +3308,8 @@ function GhlReportFormModal({ record, terminals, onClose, onSave }) {
   );
 }
 
-function TerminalFormModal({ record, onClose, onSave }) {
-  const [form, setForm] = useState(() => record ? { ...record } : { ctr: '', terminal: '', serialNumber: '' });
+function TerminalFormModal({ record, defaultSection, onClose, onSave }) {
+  const [form, setForm] = useState(() => record ? { ...record, section: record.section || defaultSection || SELLING_AREAS[0] } : { ctr: '', terminal: '', serialNumber: '', section: defaultSection || SELLING_AREAS[0] });
   function update(k, v) { setForm(f => ({ ...f, [k]: v })); }
   function submit(e) {
     e.preventDefault();
@@ -3304,6 +3319,12 @@ function TerminalFormModal({ record, onClose, onSave }) {
   return (
     <Modal title={record ? 'Edit Terminal' : 'Add Terminal'} onClose={onClose} maxWidth="520px">
       <form onSubmit={submit} className="form-grid">
+        <Field label="Section" full required>
+          <select className="select" style={{ width: '100%' }} value={form.section} onChange={e => update('section', e.target.value)}>
+            <option value="SUPERMARKET">Supermarket Counter</option>
+            <option value="DEPARTMENT STORE">Department Store Counter</option>
+          </select>
+        </Field>
         <Field label="CTR" required><input className="input" style={{ width: '100%' }} value={form.ctr} onChange={e => update('ctr', e.target.value)} placeholder="e.g. CTR-01" required /></Field>
         <Field label="Terminal" required><input className="input" style={{ width: '100%' }} value={form.terminal} onChange={e => update('terminal', e.target.value)} placeholder="e.g. POS-01" required /></Field>
         <Field label="Serial Number" full><input className="input mono" style={{ width: '100%' }} value={form.serialNumber} onChange={e => update('serialNumber', e.target.value)} placeholder="e.g. GHL-SN-40051" /></Field>
@@ -3316,7 +3337,8 @@ function TerminalFormModal({ record, onClose, onSave }) {
   );
 }
 
-function TerminalsList({ data, setData, addToast, onBack }) {
+function TerminalsList({ data, setData, addToast, onBack, reports = [] }) {
+  const [activeSection, setActiveSection] = useState('SUPERMARKET');
   const [query, setQuery] = useState('');
   const [sortKey, setSortKey] = useState('ctr');
   const [sortDir, setSortDir] = useState('asc');
@@ -3326,8 +3348,24 @@ function TerminalsList({ data, setData, addToast, onBack }) {
   const [editingRecord, setEditingRecord] = useState(null);
   const [confirmState, setConfirmState] = useState(null);
 
+  // Older terminal records have no section. Their section is worked out from the NTT reports that
+  // use the same counter / serial number; nothing is changed in the database until a record is saved.
+  const withSection = useMemo(() => data.map(r => {
+    if (r.section) return r;
+    const hit = reports.find(x => x.section && ((r.ctr && x.counter === r.ctr) || (r.serialNumber && x.sn === r.serialNumber)));
+    return hit ? { ...r, section: hit.section, __inferred: true } : { ...r, section: '' };
+  }), [data, reports]);
+
+  // Totals are calculated automatically from each section's own records (never combined).
+  const totalSupermarket = useMemo(() => withSection.filter(r => r.section === 'SUPERMARKET').length, [withSection]);
+  const totalDeptStore = useMemo(() => withSection.filter(r => r.section === 'DEPARTMENT STORE').length, [withSection]);
+  const totalUnassigned = useMemo(() => withSection.filter(r => r.section !== 'SUPERMARKET' && r.section !== 'DEPARTMENT STORE').length, [withSection]);
+  const tabSection = (activeSection === 'UNASSIGNED' && totalUnassigned === 0) ? 'SUPERMARKET' : activeSection;
+  const sectionLabel = tabSection === 'SUPERMARKET' ? 'Supermarket Counter' : tabSection === 'DEPARTMENT STORE' ? 'Department Store Counter' : 'Unassigned';
+
   const filtered = useMemo(() => {
-    let rows = data.filter(r => {
+    let rows = withSection.filter(r => {
+      if (tabSection === 'UNASSIGNED' ? (r.section === 'SUPERMARKET' || r.section === 'DEPARTMENT STORE') : r.section !== tabSection) return false;
       const q = query.trim().toLowerCase();
       return !q || [r.ctr, r.terminal, r.serialNumber].join(' ').toLowerCase().includes(q);
     });
@@ -3338,9 +3376,9 @@ function TerminalsList({ data, setData, addToast, onBack }) {
       return (b.createdAt || 0) - (a.createdAt || 0);
     });
     return rows;
-  }, [data, query, sortKey, sortDir]);
+  }, [withSection, tabSection, query, sortKey, sortDir]);
 
-  useEffect(() => { setPage(1); }, [query]);
+  useEffect(() => { setPage(1); }, [query, tabSection]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const pageRows = filtered.slice((page - 1) * pageSize, page * pageSize);
 
@@ -3352,7 +3390,8 @@ function TerminalsList({ data, setData, addToast, onBack }) {
   function openEdit(r) { setEditingRecord(r); setModalOpen(true); }
   function handleSave(record) {
     if (record.id) {
-      setData(prev => prev.map(r => r.id === record.id ? record : r));
+      const { __inferred, ...clean } = record;
+      setData(prev => prev.map(r => r.id === record.id ? clean : r));
       addToast('Terminal updated successfully', 'success');
     } else {
       setData(prev => [{ ...record, createdAt: Date.now(), id: nextId('GHLT') }, ...prev]);
@@ -3374,6 +3413,31 @@ function TerminalsList({ data, setData, addToast, onBack }) {
         <div style={{ flex: 1 }} />
         <button className="btn btn-primary" onClick={openAdd}><Icon name="plus" size={15} /> Add Terminal</button>
       </div>
+      <div className="term-totals">
+        <div className="card term-total">
+          <span className="kpi-label">Total Supermarket</span>
+          <span className="kpi-value">{totalSupermarket}</span>
+        </div>
+        <div className="card term-total alt">
+          <span className="kpi-label">Total Department Store</span>
+          <span className="kpi-value">{totalDeptStore}</span>
+        </div>
+      </div>
+
+      <div className="loc-tabs">
+        <button className={`loc-tab${tabSection === 'SUPERMARKET' ? ' active' : ''}`} onClick={() => setActiveSection('SUPERMARKET')}>
+          Supermarket Counter <span className="loc-count">{totalSupermarket}</span>
+        </button>
+        <button className={`loc-tab${tabSection === 'DEPARTMENT STORE' ? ' active' : ''}`} onClick={() => setActiveSection('DEPARTMENT STORE')}>
+          Department Store Counter <span className="loc-count">{totalDeptStore}</span>
+        </button>
+        {totalUnassigned > 0 && (
+          <button className={`loc-tab${tabSection === 'UNASSIGNED' ? ' active' : ''}`} onClick={() => setActiveSection('UNASSIGNED')} title="Older terminals with no section yet. Edit one to assign it.">
+            Unassigned <span className="loc-count">{totalUnassigned}</span>
+          </button>
+        )}
+      </div>
+
       <div className="card table-card">
         <div className="table-wrap">
           <table className="rtable-fixed" style={{ minWidth: 730 }}>
@@ -3387,7 +3451,7 @@ function TerminalsList({ data, setData, addToast, onBack }) {
               </tr>
             </thead>
             <tbody>
-              {pageRows.length === 0 && <tr><td colSpan="4" className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>No terminals match your search.</div></td></tr>}
+              {pageRows.length === 0 && <tr><td colSpan="4" className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>{query.trim() ? 'No terminals match your search.' : `No ${sectionLabel} terminals yet.`}</div></td></tr>}
               {pageRows.map(r => (
                 <tr key={r.id}>
                   <td style={{ fontWeight: 600 }} data-label="CTR">{r.ctr}</td>
@@ -3406,7 +3470,7 @@ function TerminalsList({ data, setData, addToast, onBack }) {
         </div>
         <Pagination page={page} totalPages={totalPages} onChange={setPage} total={filtered.length} pageSize={pageSize} />
       </div>
-      {modalOpen && <TerminalFormModal record={editingRecord} onClose={() => setModalOpen(false)} onSave={handleSave} />}
+      {modalOpen && <TerminalFormModal record={editingRecord} defaultSection={tabSection === 'UNASSIGNED' ? '' : tabSection} onClose={() => setModalOpen(false)} onSave={handleSave} />}
       {confirmState && (
         <ConfirmDialog
           message={`Delete terminal "${confirmState.terminal}" at ${confirmState.ctr}? This action cannot be undone.`}
@@ -3421,113 +3485,195 @@ function TerminalsList({ data, setData, addToast, onBack }) {
 const MONTH_NAMES_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const GHL_MONTHS_SHOWN = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]; // January through December
 
+/* One cell of the NTT Reports sheet. Read-only unless Edit Mode is ON; click to edit, auto-saves on blur/Enter/Tab. */
+function GhlCell({ record, field, label, editable, active, counterOptions, onStart, onCommit, onCancel }) {
+  const value = record[field] == null ? '' : record[field];
+  const [draft, setDraft] = useState(value);
+  const doneRef = useRef(false);
+  useEffect(() => { if (active) { setDraft(value); doneRef.current = false; } }, [active]);
+
+  const isDate = field === 'dateReported' || field === 'dateReceived';
+  const mono = ['dateReported', 'sn', 'requestNumber', 'dateReceived'].includes(field);
+  const tdStyle = field === 'counter' ? { fontWeight: 600 } : undefined;
+
+  let display;
+  if (field === 'status') display = <StatusBadge status={record.status} />;
+  else if (isDate) display = value ? formatDate(value) : (field === 'dateReceived' ? '-' : '');
+  else display = value === '' ? (editable ? '\u00A0' : '') : String(value);
+
+  if (!editable || !active) {
+    return (
+      <td className={(mono ? 'mono ' : '') + (editable ? 'xl-cell' : '')} style={tdStyle} data-label={label}
+        onClick={editable ? onStart : undefined} title={editable ? 'Click to edit' : undefined}>
+        {display}
+      </td>
+    );
+  }
+
+  function finish(val, move) { if (doneRef.current) return; doneRef.current = true; onCommit(val, move); }
+  function onKeyDown(e) {
+    if (e.key === 'Escape') { doneRef.current = true; onCancel(); }
+    else if (e.key === 'Enter') { e.preventDefault(); finish(e.currentTarget.value, [1, 0]); }
+    else if (e.key === 'Tab') { e.preventDefault(); finish(e.currentTarget.value, [0, e.shiftKey ? -1 : 1]); }
+  }
+
+  let input;
+  if (field === 'section' || field === 'type' || field === 'status') {
+    const opts = field === 'section' ? SELLING_AREAS : field === 'type' ? GHL_TYPES : GHL_REPORT_STATUSES;
+    input = (
+      <select autoFocus value={draft} onChange={e => { setDraft(e.target.value); finish(e.target.value, null); }}
+        onBlur={e => finish(e.target.value, null)} onKeyDown={onKeyDown}>
+        {!opts.includes(draft) && <option value={draft}>{draft}</option>}
+        {opts.map(o => <option key={o} value={o}>{o}</option>)}
+      </select>
+    );
+  } else {
+    const ctrList = field === 'counter' ? [...new Set(counterOptions.map(t => t.ctr).filter(Boolean))].sort() : null;
+    input = (
+      <>
+        <input autoFocus type={isDate ? 'date' : field === 'reportCount' ? 'number' : 'text'} min={field === 'reportCount' ? 0 : undefined}
+          list={ctrList ? 'ntt-counter-list' : undefined} value={draft} onChange={e => setDraft(e.target.value)}
+          onBlur={e => finish(e.target.value, null)} onKeyDown={onKeyDown} onFocus={e => e.target.select && field !== 'dateReported' && field !== 'dateReceived' && e.target.select()} />
+        {ctrList && <datalist id="ntt-counter-list">{ctrList.map(c => <option key={c} value={c} />)}</datalist>}
+      </>
+    );
+  }
+  return <td className="xl-cell editing" data-label={label}>{input}</td>;
+}
+
 function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, query, setQuery }) {
   const [view, setView] = useState('reports');
-  const [sectionFilter, setSectionFilter] = useState('All');
+  const [activeSection, setActiveSection] = useState('SUPERMARKET'); // Supermarket and Department Store are kept fully separate
   const [statusFilter, setStatusFilter] = useState('All');
   const [sortKey, setSortKey] = useState('dateReported');
   const [sortDir, setSortDir] = useState('desc');
-  const [activeMonth, setActiveMonth] = useState(0);
-  const [modalOpen, setModalOpen] = useState(false);
-  const [editingRecord, setEditingRecord] = useState(null);
+  const [monthKey, setMonthKey] = useState(() => { const n = new Date(); return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0'); }); // current month by default
+  const [editMode, setEditMode] = useState(false);   // OFF by default: table is read-only
+  const [editingCell, setEditingCell] = useState(null); // { id, key }
   const [confirmState, setConfirmState] = useState(null);
+  const canEdit = true; // single "ISS Admin" role today; flip per-user here if roles are added
+  const editable = editMode && canEdit;
 
   const filtered = useMemo(() => {
     let rows = data.filter(r => {
       const q = query.trim().toLowerCase();
       const matchesQuery = !q || [r.section, r.counter, r.type, r.sn, r.requestNumber, r.status].join(' ').toLowerCase().includes(q);
-      const matchesSection = sectionFilter === 'All' || r.section === sectionFilter;
+      const matchesSection = r.section === activeSection;
       const matchesStatus = statusFilter === 'All' || r.status === statusFilter;
       return matchesQuery && matchesSection && matchesStatus;
     });
     return rows;
-  }, [data, query, sectionFilter, statusFilter]);
+  }, [data, query, activeSection, statusFilter]);
 
-  // Group rows by month (January -> August). Each month is its own "sheet" tab.
-  // Within a month, rows sharing the exact same "Date Reported" are kept
-  // together and numbered 1, 2, 3, 4... in order going down.
-  const monthGroups = useMemo(() => {
-    const buckets = {};
-    filtered.forEach(r => {
-      if (!r.dateReported) return;
-      const d = new Date(r.dateReported + 'T00:00:00');
-      if (isNaN(d.getTime())) return;
-      const mIdx = d.getMonth();
-      if (!buckets[mIdx]) buckets[mIdx] = [];
-      buckets[mIdx].push(r);
+  // Only the selected section + selected month are shown. Everything else stays saved untouched.
+  // Rows sharing the exact same "Date Reported" are kept together and numbered 1, 2, 3... downward.
+  const activeGroup = useMemo(() => {
+    const rows = filtered.filter(r => r.dateReported && r.dateReported.slice(0, 7) === monthKey);
+    const sorted = rows.slice().sort((a, b) => {
+      let av = a[sortKey], bv = b[sortKey];
+      if (sortKey === 'dateReported' || sortKey === 'dateReceived') { av = av ? new Date(av).getTime() : 0; bv = bv ? new Date(bv).getTime() : 0; }
+      else if (sortKey === 'reportCount') { av = Number(av) || 0; bv = Number(bv) || 0; }
+      else { av = (av || '').toString().toLowerCase(); bv = (bv || '').toString().toLowerCase(); }
+      if (av < bv) return sortDir === 'asc' ? -1 : 1;
+      if (av > bv) return sortDir === 'asc' ? 1 : -1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
     });
-
-    const groups = {};
-    GHL_MONTHS_SHOWN.forEach(m => {
-      const rows = buckets[m] || [];
-
-      const sorted = rows.slice().sort((a, b) => {
-        let av = a[sortKey], bv = b[sortKey];
-        if (sortKey === 'dateReported' || sortKey === 'dateReceived') { av = av ? new Date(av).getTime() : 0; bv = bv ? new Date(bv).getTime() : 0; }
-        else if (sortKey === 'reportCount') { av = Number(av) || 0; bv = Number(bv) || 0; }
-        else { av = (av || '').toString().toLowerCase(); bv = (bv || '').toString().toLowerCase(); }
-        if (av < bv) return sortDir === 'asc' ? -1 : 1;
-        if (av > bv) return sortDir === 'asc' ? 1 : -1;
-        return (b.createdAt || 0) - (a.createdAt || 0);
-      });
-
-      // Combine rows that share the same Date Reported, then number them 1,2,3,4 downward.
-      const byDate = {};
-      const dateOrder = [];
-      sorted.forEach(r => {
-        if (!byDate[r.dateReported]) { byDate[r.dateReported] = []; dateOrder.push(r.dateReported); }
-        byDate[r.dateReported].push(r);
-      });
-      const withSeq = [];
-      dateOrder.forEach(dateKey => {
-        byDate[dateKey].forEach((r, idx) => withSeq.push({ ...r, __seq: idx + 1 }));
-      });
-
-      groups[m] = { monthIndex: m, monthLabel: MONTH_NAMES_FULL[m], rows: withSeq };
+    const byDate = {}; const dateOrder = [];
+    sorted.forEach(r => {
+      if (!byDate[r.dateReported]) { byDate[r.dateReported] = []; dateOrder.push(r.dateReported); }
+      byDate[r.dateReported].push(r);
     });
-    return groups;
-  }, [filtered, sortKey, sortDir]);
+    const withSeq = [];
+    dateOrder.forEach(dk => byDate[dk].forEach((r, idx) => withSeq.push({ ...r, __seq: idx + 1 })));
+    const [yy, mm] = monthKey.split('-').map(Number);
+    return { monthLabel: MONTH_NAMES_FULL[mm - 1] + ' ' + yy, rows: withSeq };
+  }, [filtered, monthKey, sortKey, sortDir]);
 
-  const activeGroup = monthGroups[activeMonth] || { monthIndex: activeMonth, monthLabel: MONTH_NAMES_FULL[activeMonth], rows: [] };
+  // Month dropdown: previous, current and next year, plus any other year that already has saved records.
+  const monthOptions = useMemo(() => {
+    const years = new Set([new Date().getFullYear() - 1, new Date().getFullYear(), new Date().getFullYear() + 1, Number(monthKey.slice(0, 4))]);
+    data.forEach(r => { const y = parseInt((r.dateReported || '').slice(0, 4), 10); if (y) years.add(y); });
+    const opts = [];
+    [...years].sort((x, y) => x - y).forEach(y => MONTH_NAMES_FULL.forEach((m, i) => opts.push({ key: y + '-' + String(i + 1).padStart(2, '0'), label: m + ' ' + y })));
+    return opts;
+  }, [data, monthKey]);
+  const sectionCounts = useMemo(() => {
+    const c = {}; SELLING_AREAS.forEach(a => { c[a] = data.filter(r => r.section === a).length; }); return c;
+  }, [data]);
+  const GHL_COLS = GHL_COLUMNS.filter(([k]) => k !== 'section'); // section is implied by the active tab
+  const sectionLabel = activeSection === 'SUPERMARKET' ? 'Supermarket' : 'Department Store';
 
   function toggleSort(key) {
     if (sortKey === key) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
     else { setSortKey(key); setSortDir('asc'); }
   }
-  function openAdd() { setEditingRecord(null); setModalOpen(true); }
-  function openEdit(r) { setEditingRecord(r); setModalOpen(true); }
-  function handleSave(record) {
-    if (record.id) {
-      setData(prev => prev.map(r => r.id === record.id ? record : r));
-      addToast('GHL report updated successfully', 'success');
-    } else {
-      setData(prev => [{ ...record, createdAt: Date.now(), id: nextId('GHL') }, ...prev]);
-      addToast('GHL report added successfully', 'success');
-    }
-    setModalOpen(false);
+  function toggleEditMode() {
+    setEditingCell(null);
+    setEditMode(m => !m);
   }
+
+  // Save a single cell. Only that field changes; every other field of the record is kept.
+  function saveCell(id, key, rawValue) {
+    if (!editable) return;
+    const current = data.find(r => r.id === id);
+    if (!current) return;
+    let value = rawValue;
+    if (key === 'reportCount') value = Number(rawValue) || 0;
+    else if (typeof value === 'string') value = value.trim();
+    if (key === 'dateReported' && !value) { addToast('Date Reported cannot be empty', 'danger'); return; }
+    if (current[key] === value) return;
+    const patch = { [key]: value };
+    // Picking a known counter auto-fills its serial number when SN is still blank.
+    if (key === 'counter' && !current.sn) {
+      const match = terminals.find(t => t.ctr === value && t.section === activeSection) || terminals.find(t => t.ctr === value && !t.section);
+      if (match) patch.sn = match.serialNumber;
+    }
+    setData(prev => prev.map(r => r.id === id ? { ...r, ...patch } : r));
+  }
+
+  // Excel-style row: a blank record in the active month, then edit its cells directly.
+  function addBlankRow() {
+    if (!editable) return;
+    const now = new Date();
+    const todayKey = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    const dateReported = monthKey + '-' + (todayKey === monthKey ? String(now.getDate()).padStart(2, '0') : '01');
+    const rec = {
+      id: nextId('GHL'), createdAt: Date.now(), dateReported, section: activeSection, counter: '', type: GHL_TYPES[0],
+      sn: '', reportCount: 1, requestNumber: '', dateReceived: '', status: 'Pending',
+    };
+    setData(prev => [rec, ...prev]);
+    setStatusFilter('All');
+    setEditingCell({ id: rec.id, key: 'counter' });
+  }
+
   function handleDeleteConfirmed() {
     setData(prev => prev.filter(r => r.id !== confirmState.id));
-    addToast('GHL report deleted', 'danger');
+    addToast('NTT report deleted', 'danger');
     setConfirmState(null);
   }
-  function handleStatusChange(record, newStatus) {
-    if (newStatus === record.status) return;
-    setData(prev => prev.map(r => r.id === record.id ? { ...r, status: newStatus } : r));
-    addToast(`Status updated to "${newStatus}"`, 'success');
+
+  // Enter = save + move down, Tab = save + move right (Shift reverses), Esc = cancel.
+  function moveFrom(id, key, dRow, dCol) {
+    const rows = activeGroup.rows;
+    const ri = rows.findIndex(r => r.id === id);
+    let ci = GHL_COLS.findIndex(c => c[0] === key) + dCol;
+    let nr = ri + dRow;
+    if (ci >= GHL_COLS.length) { ci = 0; nr += 1; }
+    if (ci < 0) { ci = GHL_COLS.length - 1; nr -= 1; }
+    if (nr < 0 || nr >= rows.length) { setEditingCell(null); return; }
+    setEditingCell({ id: rows[nr].id, key: GHL_COLS[ci][0] });
   }
 
   if (view === 'terminals') {
-    return <TerminalsList data={terminals} setData={setTerminals} addToast={addToast} onBack={() => setView('reports')} />;
+    return <TerminalsList data={terminals} setData={setTerminals} reports={data} addToast={addToast} onBack={() => setView('reports')} />;
   }
 
   return (
     <div>
       <div className="toolbar">
-        <SearchInput value={query} onChange={setQuery} placeholder="Search GHL reports..." className="toolbar-search-mobile" />
-        <select className="select" value={sectionFilter} onChange={e => setSectionFilter(e.target.value)}>
-          <option value="All">All Sections</option>
-          {SELLING_AREAS.map(s => <option key={s} value={s}>{s}</option>)}
+        <SearchInput value={query} onChange={setQuery} placeholder="Search NTT reports..." className="toolbar-search-mobile" />
+        <select className="select" value={monthKey} onChange={e => { setEditingCell(null); setMonthKey(e.target.value); }} aria-label="Month" title="Select month">
+          {monthOptions.map(o => <option key={o.key} value={o.key}>{o.label}</option>)}
         </select>
         <select className="select" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
           <option value="All">All Status</option>
@@ -3535,72 +3681,91 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
         </select>
         <div style={{ flex: 1 }} />
         <button className="btn btn-secondary" onClick={() => setView('terminals')}><Icon name="pos" size={15} /> Terminals</button>
-        <button className="btn btn-primary" onClick={openAdd}><Icon name="plus" size={15} /> Add Report</button>
+        {canEdit && (
+          <button className={'btn btn-secondary edit-toggle' + (editMode ? ' on' : '')} onClick={toggleEditMode} aria-pressed={editMode}
+            title={editMode ? 'Turn Edit Mode off to lock the table' : 'Turn Edit Mode on to edit the table'}>
+            <Icon name={editMode ? 'check' : 'edit'} size={15} /> Edit Mode: {editMode ? 'ON' : 'OFF'}
+          </button>
+        )}
       </div>
 
       <div className="loc-tabs">
-        {GHL_MONTHS_SHOWN.map(m => (
-          <button
-            key={m}
-            className={`loc-tab${activeMonth === m ? ' active' : ''}`}
-            onClick={() => setActiveMonth(m)}
-          >
-            {MONTH_NAMES_FULL[m]}
-            <span className="loc-count">{(monthGroups[m] && monthGroups[m].rows.length) || 0}</span>
+        {['SUPERMARKET', 'DEPARTMENT STORE'].map(sec => (
+          <button key={sec} className={`loc-tab${activeSection === sec ? ' active' : ''}`} onClick={() => { setEditingCell(null); setActiveSection(sec); }}>
+            {sec === 'SUPERMARKET' ? 'Supermarket' : 'Department Store'}
+            <span className="loc-count">{sectionCounts[sec] || 0}</span>
           </button>
         ))}
       </div>
 
       <div className="card table-card">
         <div style={{ padding: '13px 18px', borderBottom: '1px solid var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <h3 style={{ fontSize: 14.5, textTransform: 'uppercase', letterSpacing: '.03em' }}>{activeGroup.monthLabel}</h3>
-          <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{activeGroup.rows.length} report{activeGroup.rows.length === 1 ? '' : 's'}</span>
+          <h3 style={{ fontSize: 14.5, textTransform: 'uppercase', letterSpacing: '.03em' }}>{sectionLabel} &middot; {activeGroup.monthLabel}</h3>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            {editable
+              ? <span className="edit-badge">Editing &middot; changes save automatically</span>
+              : <span className="readonly-badge">Read-only</span>}
+            <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-muted)' }}>{activeGroup.rows.length} report{activeGroup.rows.length === 1 ? '' : 's'}</span>
+          </div>
         </div>
         <div className="table-wrap">
-          <table className="rtable-fixed" style={{ minWidth: 1310 }}>
-            <colgroup><col style={{ width: 60 }} /><col style={{ width: 130 }} /><col style={{ width: 140 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 150 }} /><col style={{ width: 120 }} /><col style={{ width: 150 }} /><col style={{ width: 130 }} /><col style={{ width: 120 }} /><col style={{ width: 90 }} /></colgroup>
+          <table className={'rtable-fixed' + (editable ? ' sheet-edit' : '')} style={{ minWidth: editable ? 1170 : 1080 }}>
+            <colgroup><col style={{ width: 60 }} /><col style={{ width: 130 }} /><col style={{ width: 110 }} /><col style={{ width: 110 }} /><col style={{ width: 150 }} /><col style={{ width: 120 }} /><col style={{ width: 150 }} /><col style={{ width: 130 }} /><col style={{ width: 120 }} />{editable && <col style={{ width: 90 }} />}</colgroup>
             <thead>
               <tr>
                 <th style={{ width: 44 }}>No.</th>
-                {GHL_COLUMNS.map(([key, label]) => (
+                {GHL_COLS.map(([key, label]) => (
                   <SortableTh key={key} label={label} sortKey={key} currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
                 ))}
-                <th>Actions</th>
+                {editable && <th>Actions</th>}
               </tr>
             </thead>
             <tbody>
               {activeGroup.rows.length === 0 && (
-                <tr><td colSpan={GHL_COLUMNS.length + 2} className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>No GHL reports for {activeGroup.monthLabel} yet.</div></td></tr>
+                <tr><td colSpan={GHL_COLS.length + (editable ? 2 : 1)} className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>No {sectionLabel} reports for {activeGroup.monthLabel}.{editable ? ' Use "Add row" below to start typing.' : ''}</div></td></tr>
               )}
               {activeGroup.rows.map(r => (
                 <tr key={r.id}>
                   <td className="mono" style={{ fontWeight: 600 }} data-label="No.">{r.__seq}</td>
-                  <td className="mono" data-label="Date Reported">{formatDate(r.dateReported)}</td>
-                  <td data-label="Section">{r.section}</td>
-                  <td style={{ fontWeight: 600 }} data-label="Counter">{r.counter}</td>
-                  <td data-label="Type">{r.type}</td>
-                  <td className="mono" data-label="SN">{r.sn}</td>
-                  <td data-label="Report Count">{r.reportCount}</td>
-                  <td className="mono" data-label="Request Number">{r.requestNumber}</td>
-                  <td className="mono" data-label="Date Received">{r.dateReceived ? formatDate(r.dateReceived) : '-'}</td>
-                  <td data-label="Status"><StatusSelect status={r.status} options={GHL_REPORT_STATUSES} onChange={s => handleStatusChange(r, s)} /></td>
-                  <td data-label="Actions">
-                    <div className="row-actions">
-                      <button className="icon-btn" title="Edit" onClick={() => openEdit(r)}><Icon name="edit" size={14} /></button>
-                      <button className="icon-btn danger" title="Delete" onClick={() => setConfirmState(r)}><Icon name="trash" size={14} /></button>
-                    </div>
-                  </td>
+                  {GHL_COLS.map(([key, label]) => (
+                    <GhlCell
+                      key={key}
+                      record={r}
+                      field={key}
+                      label={label}
+                      editable={editable}
+                      active={!!editingCell && editingCell.id === r.id && editingCell.key === key}
+                      counterOptions={terminals.filter(t => !t.section || t.section === activeSection)}
+                      onStart={() => setEditingCell({ id: r.id, key })}
+                      onCommit={(val, move) => {
+                        saveCell(r.id, key, val);
+                        if (move) moveFrom(r.id, key, move[0], move[1]); else setEditingCell(null);
+                      }}
+                      onCancel={() => setEditingCell(null)}
+                    />
+                  ))}
+                  {editable && (
+                    <td data-label="Actions">
+                      <div className="row-actions">
+                        <button className="icon-btn danger" title="Delete row" onClick={() => setConfirmState(r)}><Icon name="trash" size={14} /></button>
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
+              {editable && (
+                <tr className="xl-add-row" onClick={addBlankRow}>
+                  <td colSpan={GHL_COLS.length + 2}><Icon name="plus" size={14} /> Add row to {sectionLabel} &middot; {activeGroup.monthLabel}</td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>
       </div>
 
-      {modalOpen && <GhlReportFormModal record={editingRecord} terminals={terminals} onClose={() => setModalOpen(false)} onSave={handleSave} />}
       {confirmState && (
         <ConfirmDialog
-          message={`Delete GHL report for "${confirmState.counter}" dated ${formatDate(confirmState.dateReported)}? This action cannot be undone.`}
+          message={`Delete NTT report for "${confirmState.counter}" dated ${formatDate(confirmState.dateReported)}? This action cannot be undone.`}
           onCancel={() => setConfirmState(null)}
           onConfirm={handleDeleteConfirmed}
         />
