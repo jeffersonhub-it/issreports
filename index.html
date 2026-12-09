@@ -774,11 +774,11 @@ const SEED_GHL_REPORTS = [
 ];
 
 const SEED_GHL_TERMINALS = [
-  { id:'GHLT-1', ctr:'CTR-01', terminal:'POS-01', serialNumber:'GHL-SN-40051' },
-  { id:'GHLT-2', ctr:'CTR-02', terminal:'POS-02', serialNumber:'GHL-SN-40052' },
-  { id:'GHLT-3', ctr:'CTR-03', terminal:'POS-03', serialNumber:'GHL-SN-40053' },
-  { id:'GHLT-4', ctr:'CTR-04', terminal:'POS-04', serialNumber:'GHL-SN-40054' },
-  { id:'GHLT-5', ctr:'CTR-05', terminal:'POS-05', serialNumber:'GHL-SN-40055' },
+  { id:'GHLT-1', ctr:'CTR-01', terminal:'POS-01', serialNumber:'GHL-SN-40051', rcbcTid:'', rcbcMid:'', mccTid:'', mccMid:'' },
+  { id:'GHLT-2', ctr:'CTR-02', terminal:'POS-02', serialNumber:'GHL-SN-40052', rcbcTid:'', rcbcMid:'', mccTid:'', mccMid:'' },
+  { id:'GHLT-3', ctr:'CTR-03', terminal:'POS-03', serialNumber:'GHL-SN-40053', rcbcTid:'', rcbcMid:'', mccTid:'', mccMid:'' },
+  { id:'GHLT-4', ctr:'CTR-04', terminal:'POS-04', serialNumber:'GHL-SN-40054', rcbcTid:'', rcbcMid:'', mccTid:'', mccMid:'' },
+  { id:'GHLT-5', ctr:'CTR-05', terminal:'POS-05', serialNumber:'GHL-SN-40055', rcbcTid:'', rcbcMid:'', mccTid:'', mccMid:'' },
 ];
 
 const SEED_REPLACEMENTS = [
@@ -862,7 +862,7 @@ function buildBackupSections(collections) {
     { title: 'Back Office Reports', columns: REPORT_COLUMNS, rows: collections.pcReports },
     { title: 'Selling Area Reports', columns: SA_REPORT_COLUMNS, rows: collections.saReports },
     { title: 'NTT Reports', columns: GHL_COLUMNS, rows: collections.ghlReports },
-    { title: 'NTT Terminal Registry', columns: [['ctr','CTR'],['terminal','Terminal'],['serialNumber','Serial Number']], rows: collections.ghlTerminals },
+    { title: 'NTT Terminal Registry', columns: [['ctr','CTR'],['terminal','Terminal'],['serialNumber','Serial Number'],['rcbcTid','RCBC TID'],['rcbcMid','RCBC MID'],['mccTid','MCC TID'],['mccMid','MCC MID']], rows: collections.ghlTerminals },
     { title: 'Back Office — Device & Specifications', columns: [
         ['department','Department'],['deviceType','Device Type'],['pcName','PC Name'],['user','User'],['ipAddress','IP Address'],['macAddress','MAC Address'],
         ['windowsVersion','Windows Version'],['windowsBuild','Windows Build/Update'],['motherboardModel','Motherboard Model'],['motherboardSN','Motherboard Serial Number (MOBO SN)'],
@@ -3320,7 +3320,7 @@ function GhlReportFormModal({ record, terminals, onClose, onSave }) {
 }
 
 function TerminalFormModal({ record, defaultSection, onClose, onSave }) {
-  const [form, setForm] = useState(() => record ? { ...record, section: record.section || defaultSection || SELLING_AREAS[0] } : { ctr: '', terminal: '', serialNumber: '', section: defaultSection || SELLING_AREAS[0] });
+  const [form, setForm] = useState(() => record ? { rcbcTid: '', rcbcMid: '', mccTid: '', mccMid: '', ...record, section: record.section || defaultSection || SELLING_AREAS[0] } : { ctr: '', terminal: '', serialNumber: '', rcbcTid: '', rcbcMid: '', mccTid: '', mccMid: '', section: defaultSection || SELLING_AREAS[0] });
   function update(k, v) {
     setForm(f => {
       const nf = { ...f, [k]: v };
@@ -3334,7 +3334,7 @@ function TerminalFormModal({ record, defaultSection, onClose, onSave }) {
     onSave({ ...form, id: record ? record.id : null });
   }
   return (
-    <Modal title={record ? 'Edit Terminal' : 'Add Terminal'} onClose={onClose} maxWidth="520px">
+    <Modal title={record ? 'Edit Terminal' : 'Add Terminal'} onClose={onClose} maxWidth="720px">
       <form onSubmit={submit} className="form-grid">
         <Field label="Section" full required>
           <select className="select" style={{ width: '100%' }} value={form.section} onChange={e => update('section', e.target.value)}>
@@ -3345,6 +3345,10 @@ function TerminalFormModal({ record, defaultSection, onClose, onSave }) {
         <Field label="CTR" required><input className="input" style={{ width: '100%' }} value={form.ctr} onChange={e => update('ctr', e.target.value)} placeholder="e.g. CTR-01" required /></Field>
         <Field label="Terminal" required><input className="input" style={{ width: '100%' }} value={form.terminal} onChange={e => update('terminal', e.target.value)} placeholder="e.g. POS-01" required /></Field>
         <Field label="Serial Number" full><input className="input mono" style={{ width: '100%' }} value={form.serialNumber} onChange={e => update('serialNumber', e.target.value)} placeholder="e.g. GHL-SN-40051" /></Field>
+        <Field label="RCBC TID"><input className="input mono" style={{ width: '100%' }} value={form.rcbcTid || ''} onChange={e => update('rcbcTid', e.target.value)} placeholder="Enter RCBC TID" /></Field>
+        <Field label="RCBC MID"><input className="input mono" style={{ width: '100%' }} value={form.rcbcMid || ''} onChange={e => update('rcbcMid', e.target.value)} placeholder="Enter RCBC MID" /></Field>
+        <Field label="MCC TID"><input className="input mono" style={{ width: '100%' }} value={form.mccTid || ''} onChange={e => update('mccTid', e.target.value)} placeholder="Enter MCC TID" /></Field>
+        <Field label="MCC MID"><input className="input mono" style={{ width: '100%' }} value={form.mccMid || ''} onChange={e => update('mccMid', e.target.value)} placeholder="Enter MCC MID" /></Field>
         <div className="form-actions">
           <button type="button" className="btn btn-secondary" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn btn-primary"><Icon name="check" size={15} /> {record ? 'Save Changes' : 'Add Terminal'}</button>
@@ -3386,7 +3390,7 @@ function TerminalsList({ data, setData, addToast, onBack, reports = [] }) {
     let rows = withSection.filter(r => {
       if (tabSection === 'UNASSIGNED' ? (r.section === 'SUPERMARKET' || r.section === 'DEPARTMENT STORE') : r.section !== tabSection) return false;
       const q = query.trim().toLowerCase();
-      return !q || [r.ctr, r.terminal, r.serialNumber].join(' ').toLowerCase().includes(q);
+      return !q || [r.ctr, r.terminal, r.serialNumber, r.rcbcTid, r.rcbcMid, r.mccTid, r.mccMid].join(' ').toLowerCase().includes(q);
     });
     rows = rows.slice().sort((a, b) => {
       let av = (a[sortKey] || '').toString().toLowerCase(), bv = (b[sortKey] || '').toString().toLowerCase();
@@ -3459,23 +3463,31 @@ function TerminalsList({ data, setData, addToast, onBack, reports = [] }) {
 
       <div className="card table-card">
         <div className="table-wrap">
-          <table className="rtable-fixed" style={{ minWidth: 730 }}>
-            <colgroup><col style={{ width: 160 }} /><col style={{ width: 220 }} /><col style={{ width: 260 }} /><col style={{ width: 90 }} /></colgroup>
+          <table className="rtable-fixed" style={{ minWidth: 1450 }}>
+            <colgroup><col style={{ width: 120 }} /><col style={{ width: 150 }} /><col style={{ width: 210 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 170 }} /><col style={{ width: 90 }} /></colgroup>
             <thead>
               <tr>
                 <SortableTh label="CTR" sortKey="ctr" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
                 <SortableTh label="Terminal" sortKey="terminal" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
                 <SortableTh label="Serial Number" sortKey="serialNumber" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="RCBC TID" sortKey="rcbcTid" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="RCBC MID" sortKey="rcbcMid" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="MCC TID" sortKey="mccTid" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
+                <SortableTh label="MCC MID" sortKey="mccMid" currentKey={sortKey} dir={sortDir} onSort={toggleSort} />
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {pageRows.length === 0 && <tr><td colSpan="4" className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>{query.trim() ? 'No terminals match your search.' : `No ${sectionLabel} terminals yet.`}</div></td></tr>}
+              {pageRows.length === 0 && <tr><td colSpan="8" className="empty-row"><div className="empty-state"><span className="empty-ic"><Icon name="search" size={16} /></span>{query.trim() ? 'No terminals match your search.' : `No ${sectionLabel} terminals yet.`}</div></td></tr>}
               {pageRows.map(r => (
                 <tr key={r.id}>
                   <td style={{ fontWeight: 600 }} data-label="CTR">{r.ctr}</td>
                   <td data-label="Terminal">{r.terminal}</td>
-                  <td className="mono" data-label="Serial Number">{r.serialNumber}</td>
+                  <td className="mono" data-label="Serial Number">{r.serialNumber || '-'}</td>
+                  <td className="mono" data-label="RCBC TID">{r.rcbcTid || '-'}</td>
+                  <td className="mono" data-label="RCBC MID">{r.rcbcMid || '-'}</td>
+                  <td className="mono" data-label="MCC TID">{r.mccTid || '-'}</td>
+                  <td className="mono" data-label="MCC MID">{r.mccMid || '-'}</td>
                   <td data-label="Actions">
                     <div className="row-actions">
                       <button className="icon-btn" title="Edit" onClick={() => openEdit(r)}><Icon name="edit" size={14} /></button>
