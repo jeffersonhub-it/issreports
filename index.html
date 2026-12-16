@@ -3572,6 +3572,76 @@ function GhlCell({ record, field, label, editable, active, counterOptions, onSta
   return <td className="xl-cell editing" data-label={label}>{input}</td>;
 }
 
+/* Viber report: built from the saved NTT Reports records only (nothing extra is stored). */
+function buildNttViberReport(records, date, type, sectionOf) {
+  const rank = r => sectionOf(r) === 'SUPERMARKET' ? 0 : sectionOf(r) === 'DEPARTMENT STORE' ? 1 : 2;
+  const rows = records
+    .filter(r => !SEED_GHL_REPORTS.some(x => x.id === r.id && x.sn === r.sn)) // never report the built-in demo records
+    .filter(r => r.dateReported === date && r.type === type && (String(r.counter || '').trim() || String(r.sn || '').trim())) // skips untouched blank rows
+    .sort((a, b) => rank(a) - rank(b) || (a.createdAt || 0) - (b.createdAt || 0)); // Supermarket first, then encoding order
+  if (!rows.length) return null;
+  const [y, m, d] = date.split('-').map(Number);
+  const noun = type.toUpperCase();
+  const text = [
+    'DEFECTIVE NTT ' + noun,
+    MONTH_NAMES_FULL[m - 1].toUpperCase() + ' ' + d + ', ' + y,
+    ...rows.map(r => r.counter + ' - SN: ' + r.sn),
+    '',
+    rows.length + (rows.length === 1 ? ' PC' : ' PCS') + ' DEFECTIVE ' + noun + '.',
+  ].join('\n');
+  const missing = rows.filter(r => !String(r.counter || '').trim() || !String(r.sn || '').trim())
+    .map(r => String(r.counter || '').trim() ? r.counter + ' has no serial number' : 'SN ' + r.sn + ' has no counter');
+  return { type, text: missing.length ? '' : text, missing }; // no report until every matching record is complete
+}
+
+async function copyPlainText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch (e) { /* fall back below */ }
+  const ta = document.createElement('textarea');
+  ta.value = text; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function NttViberReportModal({ records, sectionOf, addToast, onClose }) {
+  const [date, setDate] = useState(() => {
+    const n = new Date();
+    const today = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+    const dates = records.map(r => r.dateReported).filter(Boolean).sort();
+    return dates.includes(today) ? today : (dates[dates.length - 1] || today); // today, else latest encoded date
+  });
+  const reports = ['Cable', 'Terminal'].map(t => buildNttViberReport(records, date, t, sectionOf)).filter(Boolean);
+  const ready = reports.filter(r => r.text);
+  async function copy(text) {
+    const ok = await copyPlainText(text);
+    addToast(ok ? 'Report copied. Paste it into Viber.' : 'Copy failed. Select the preview text and copy it manually.', ok ? 'success' : 'danger');
+  }
+  return (
+    <Modal title="NTT Viber Report" onClose={onClose} maxWidth={480}>
+      <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Date Reported</label>
+      <input type="date" className="select" style={{ width: '100%' }} value={date} onChange={e => setDate(e.target.value)} />
+      {reports.length === 0 && <p style={{ marginTop: 16, color: 'var(--text-muted)' }}>No defective cable or terminal records for this date. Choose another date.</p>}
+      {reports.map(r => (
+        <div key={r.type} style={{ marginTop: 18 }}>
+          {r.text ? (
+            <>
+              <pre style={{ margin: 0, padding: 14, border: '1px solid var(--border)', borderRadius: 10, fontFamily: 'inherit', fontSize: 13.5, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', userSelect: 'text' }}>{r.text}</pre>
+              <button className="btn btn-secondary" style={{ marginTop: 8 }} onClick={() => copy(r.text)}><Icon name="clipboard" size={15} /> Copy to Clipboard ({r.type})</button>
+            </>
+          ) : (
+            <p style={{ fontSize: 12.5, color: 'var(--amber-text)' }}>{r.type} report not generated. Fix in NTT Reports: {r.missing.join('; ')}.</p>
+          )}
+        </div>
+      ))}
+      {ready.length > 1 && (
+        <button className="btn btn-secondary" style={{ marginTop: 14 }} onClick={() => copy(ready.map(r => r.text).join('\n\n'))}><Icon name="clipboard" size={15} /> Copy both reports</button>
+      )}
+    </Modal>
+  );
+}
+
 function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, query, setQuery }) {
   const [view, setView] = useState('reports');
   const [activeSection, setActiveSection] = useState('SUPERMARKET'); // Supermarket and Department Store are kept fully separate
@@ -3582,6 +3652,7 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
   const [editMode, setEditMode] = useState(false);   // OFF by default: table is read-only
   const [editingCell, setEditingCell] = useState(null); // { id, key }
   const [confirmState, setConfirmState] = useState(null);
+  const [showReport, setShowReport] = useState(false);
   const canEdit = true; // single "ISS Admin" role today; flip per-user here if roles are added
   const editable = editMode && canEdit;
 
@@ -3646,6 +3717,7 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
   }
   function toggleEditMode() {
     setEditingCell(null);
+    setShowReport(false);
     setEditMode(m => !m);
   }
 
@@ -3726,6 +3798,9 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
           {GHL_REPORT_STATUSES.map(s => <option key={s} value={s}>{s}</option>)}
         </select>
         <div style={{ flex: 1 }} />
+        {editable && (
+          <button className="btn btn-secondary" onClick={() => setShowReport(true)}><Icon name="clipboard" size={15} /> Generate Report</button>
+        )}
         <button className="btn btn-secondary" onClick={() => setView('terminals')}><Icon name="pos" size={15} /> Terminals</button>
         {canEdit && (
           <button className={'btn btn-secondary edit-toggle' + (editMode ? ' on' : '')} onClick={toggleEditMode} aria-pressed={editMode}
@@ -3808,6 +3883,10 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
           </table>
         </div>
       </div>
+
+      {editable && showReport && (
+        <NttViberReportModal records={data} sectionOf={sectionOf} addToast={addToast} onClose={() => setShowReport(false)} />
+      )}
 
       {confirmState && (
         <ConfirmDialog
