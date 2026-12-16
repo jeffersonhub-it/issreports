@@ -3573,12 +3573,11 @@ function GhlCell({ record, field, label, editable, active, counterOptions, onSta
 }
 
 /* Viber report: built from the saved NTT Reports records only (nothing extra is stored). */
-function buildNttViberReport(records, date, type, sectionOf) {
-  const rank = r => sectionOf(r) === 'SUPERMARKET' ? 0 : sectionOf(r) === 'DEPARTMENT STORE' ? 1 : 2;
+function buildNttViberReport(records, date, type) {
   const rows = records
     .filter(r => !SEED_GHL_REPORTS.some(x => x.id === r.id && x.sn === r.sn)) // never report the built-in demo records
     .filter(r => r.dateReported === date && r.type === type && (String(r.counter || '').trim() || String(r.sn || '').trim())) // skips untouched blank rows
-    .sort((a, b) => rank(a) - rank(b) || (a.createdAt || 0) - (b.createdAt || 0)); // Supermarket first, then encoding order
+    .sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)); // SP and DS combined, in the order encoded
   if (!rows.length) return null;
   const [y, m, d] = date.split('-').map(Number);
   const noun = type.toUpperCase();
@@ -3605,14 +3604,14 @@ async function copyPlainText(text) {
   return ok;
 }
 
-function NttViberReportModal({ records, sectionOf, addToast, onClose }) {
-  const [date, setDate] = useState(() => {
-    const n = new Date();
-    const today = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
-    const dates = records.map(r => r.dateReported).filter(Boolean).sort();
-    return dates.includes(today) ? today : (dates[dates.length - 1] || today); // today, else latest encoded date
-  });
-  const reports = ['Cable', 'Terminal'].map(t => buildNttViberReport(records, date, t, sectionOf)).filter(Boolean);
+function NttViberReportModal({ records, addToast, onClose }) {
+  const [picked, setPicked] = useState(null); // null = follow the system date
+  const [, setTick] = useState(0);
+  useEffect(() => { const id = setInterval(() => setTick(t => t + 1), 15000); return () => clearInterval(id); }, []); // catches midnight / clock changes
+  const n = new Date();
+  const today = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+  const date = picked || today;
+  const reports = ['Cable', 'Terminal'].map(t => buildNttViberReport(records, date, t)).filter(Boolean);
   const ready = reports.filter(r => r.text);
   async function copy(text) {
     const ok = await copyPlainText(text);
@@ -3621,8 +3620,8 @@ function NttViberReportModal({ records, sectionOf, addToast, onClose }) {
   return (
     <Modal title="NTT Viber Report" onClose={onClose} maxWidth={480}>
       <label style={{ display: 'block', fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>Date Reported</label>
-      <input type="date" className="select" style={{ width: '100%' }} value={date} onChange={e => setDate(e.target.value)} />
-      {reports.length === 0 && <p style={{ marginTop: 16, color: 'var(--text-muted)' }}>No defective cable or terminal records for this date. Choose another date.</p>}
+      <input type="date" className="select" style={{ width: '100%' }} value={date} onChange={e => setPicked(e.target.value === today ? null : e.target.value || null)} />
+      {reports.length === 0 && <p style={{ marginTop: 16, color: 'var(--text-muted)' }}>No defective cable or terminal records for this date.</p>}
       {reports.map(r => (
         <div key={r.type} style={{ marginTop: 18 }}>
           {r.text ? (
@@ -3885,7 +3884,7 @@ function GhlReportsPage({ data, setData, terminals, setTerminals, addToast, quer
       </div>
 
       {editable && showReport && (
-        <NttViberReportModal records={data} sectionOf={sectionOf} addToast={addToast} onClose={() => setShowReport(false)} />
+        <NttViberReportModal records={data} addToast={addToast} onClose={() => setShowReport(false)} />
       )}
 
       {confirmState && (
